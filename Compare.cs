@@ -221,6 +221,23 @@ namespace TiaPortalDiff
                     xmlA = Normalizer.Xml(item.Category, Path.Combine(dirA, a.XmlFile));
                     xmlB = Normalizer.Xml(item.Category, Path.Combine(dirB, b.XmlFile));
                     xmlDiffers = !xmlA.SequenceEqual(xmlB);
+
+                    // The readable view leaves out details such as data types of constants.
+                    // If it shows no change, check the XML itself (without its internal numbers).
+                    bool simaticMl = item.Category == "Block" || item.Category == "PLC data type";
+                    if (simaticMl && !xmlDiffers && !sourceDiffers)
+                    {
+                        string[] strictA = Normalizer.XmlStrict(Path.Combine(dirA, a.XmlFile));
+                        string[] strictB = Normalizer.XmlStrict(Path.Combine(dirB, b.XmlFile));
+                        if (!strictA.SequenceEqual(strictB))
+                        {
+                            xmlA = strictA;
+                            xmlB = strictB;
+                            xmlDiffers = true;
+                            item.Notes.Add("The readable view is the same in A and B, but the XML differs in details " +
+                                           "that the readable view doesn't show. The XML is compared below.");
+                        }
+                    }
                 }
             }
             catch (Exception ex)
@@ -295,26 +312,36 @@ namespace TiaPortalDiff
             }
         }
 
-        // Blocks and PLC data types (SimaticML). The block interface is turned into
-        // SCL-like declarations (see InterfaceText); the rest stays XML.
+        // Blocks and PLC data types (SimaticML). The block interface becomes SCL-like
+        // declarations (InterfaceText) and each network becomes readable code
+        // (NetworkText); the rest stays XML.
         static string[] SimaticXml(string path)
         {
             XDocument doc = XDocument.Load(path);
             Clean(doc);
 
-            // Each interface is swapped for a placeholder comment here and its
-            // declaration lines are put in its place after formatting.
-            var interfaces = new List<List<string>>();
+            // Interfaces and networks are swapped for a placeholder comment here, and
+            // their readable lines are put in its place after formatting.
+            var inserts = new List<List<string>>();
+            Func<XElement, List<string>, XElement> placeholder = (e, lines) =>
+            {
+                inserts.Add(lines);
+                return new XElement(e.Name, new XComment(" " + ReadableMarker + (inserts.Count - 1) + " "));
+            };
+
             foreach (XElement itf in doc.Descendants().Where(e => e.Name.LocalName == "Interface").ToList())
             {
                 itf.AddBeforeSelf(new XComment(" Block interface "));
-                interfaces.Add(InterfaceText.Lines(itf));
-                itf.ReplaceWith(new XElement(itf.Name, new XComment(" " + InterfaceMarker + (interfaces.Count - 1) + " ")));
+                itf.ReplaceWith(placeholder(itf, InterfaceText.Lines(itf)));
             }
 
             foreach (XElement unit in doc.Descendants().Where(e => e.Name.LocalName == "SW.Blocks.CompileUnit").ToList())
             {
                 unit.AddBeforeSelf(new XComment(" " + CommentSafe("Network" + NetworkTitle(unit)) + " "));
+                XElement source = unit.Descendants().FirstOrDefault(e => e.Name.LocalName == "NetworkSource");
+                XElement content = source == null ? null : source.Elements().FirstOrDefault();
+                List<string> lines = content == null ? null : NetworkText.Lines(content);
+                if (lines != null) content.ReplaceWith(placeholder(content, lines));
             }
 
             var result = new List<string>();
@@ -322,12 +349,12 @@ namespace TiaPortalDiff
             {
                 string t = line.Trim();
                 int n;
-                if (t.StartsWith("<!-- " + InterfaceMarker, StringComparison.Ordinal) && t.EndsWith(" -->", StringComparison.Ordinal) &&
-                    int.TryParse(t.Substring(5 + InterfaceMarker.Length, t.Length - 9 - InterfaceMarker.Length),
-                                 NumberStyles.None, CultureInfo.InvariantCulture, out n) && n < interfaces.Count)
+                if (t.StartsWith("<!-- " + ReadableMarker, StringComparison.Ordinal) && t.EndsWith(" -->", StringComparison.Ordinal) &&
+                    int.TryParse(t.Substring(5 + ReadableMarker.Length, t.Length - 9 - ReadableMarker.Length),
+                                 NumberStyles.None, CultureInfo.InvariantCulture, out n) && n < inserts.Count)
                 {
                     string indent = line.Substring(0, line.Length - line.TrimStart().Length);
-                    result.AddRange(interfaces[n].Select(l => (indent + l).TrimEnd()));
+                    result.AddRange(inserts[n].Select(l => (indent + l).TrimEnd()));
                 }
                 else
                 {
@@ -337,7 +364,18 @@ namespace TiaPortalDiff
             return result.ToArray();
         }
 
-        const string InterfaceMarker = "TiaPortalDiff interface ";
+        const string ReadableMarker = "TiaPortalDiff readable ";
+
+        // The XML of a block or PLC data type with only the internal element numbers (UId)
+        // removed. Used to make sure that the readable view doesn't hide a change.
+        public static string[] XmlStrict(string path)
+        {
+            XDocument doc = XDocument.Load(path);
+            Clean(doc);
+            foreach (XAttribute a in doc.Descendants().Attributes().Where(a => a.Name.LocalName == "UId").ToList())
+                a.Remove();
+            return Lines(doc.ToString());
+        }
 
         static void Clean(XDocument doc)
         {
@@ -1264,9 +1302,12 @@ namespace TiaPortalDiff
         // ---------------------------------------------------------- plain text
 
         const string InterfaceNote =
-            "In XML files the block interface is shown as SCL-like declarations, one line per variable. " +
+            "In XML files the block interface is shown as SCL-like declarations, one line per variable; " +
             "{...} lists only settings that differ from the usual (non-retain, not a setpoint, " +
-            "accessible, visible and writable from HMI).";
+            "accessible, visible and writable from HMI). SCL networks are shown as their source text, and " +
+            "FBD networks as SCL-like statements: AND/OR/XOR for the logic boxes, NOT for negated pins, " +
+            "\"IF ... THEN x := TRUE\" for set and \"... := FALSE\" for reset, P_EDGE/N_EDGE(signal, memory bit) " +
+            "for edges, and [B1] ... ENO(B1) where a box's ENO enables another box.";
 
         static string DiffText(string labelA, string labelB, List<CompareItem> items)
         {

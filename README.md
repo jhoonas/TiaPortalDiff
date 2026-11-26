@@ -93,7 +93,19 @@ Know-how protected blocks are listed but not exported or compared.
 - Data that changes on every export is ignored: document info, internal IDs, compile and
   modification dates, and in the AML file date/times, file names and GUIDs.
 - SCL, STL, global DBs and PLC data types are compared as source text.
-- LAD/FBD blocks are compared as XML, with changes labelled by network.
+- LAD/FBD blocks are compared network by network, and changes are labelled by network:
+  - SCL networks are shown as their source text, as in TIA Portal.
+  - FBD networks are shown as SCL-like statements, for example
+    `"Motor".Run := ("Start" OR "Motor".Run) AND NOT "Stop";`. Logic boxes become AND/OR/XOR,
+    negated pins NOT, set and reset coils `IF … THEN x := TRUE/FALSE; END_IF;`, edges
+    `P_EDGE(signal, memory bit)`, and boxes with EN run inside `IF … THEN`. Timers, block calls
+    and other boxes become calls with one parameter per line. `[B1]` and `ENO(B1)` mark a box
+    whose ENO enables another box.
+  - The internal element numbers of the XML are not part of this text, so inserting one
+    element doesn't make the rest of the network look changed.
+  - LAD networks, and anything the conversion doesn't recognise, stay XML.
+  - If the readable view of a block is the same but its XML differs in a detail the view
+    doesn't show (such as the data type of a constant), the XML difference is shown, with a note.
 - Block interfaces in XML are shown as SCL-like declarations, one line per variable.
   `{...}` lists only settings that differ from the usual (non-retain, not a setpoint,
   accessible, visible and writable from HMI).
@@ -103,6 +115,7 @@ Know-how protected blocks are listed but not exported or compared.
 
 - `Program.cs`: command line, file dialogs
 - `Compare.cs`: reads `index.csv`, normalizer, line diff, HTML and text report
+- `NetworkText.cs`: SCL and FBD networks as readable text
 - `Export\`: the exporter (all Siemens Openness calls), copied unchanged from TiaPortalExport;
   see `Export\README.md`
 - `Gui\`: the window (`TiaPortalDiffGui.exe`), which runs `TiaPortalDiff.exe compare` without
