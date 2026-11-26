@@ -8,7 +8,19 @@
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>TiaPortalDiff</AssemblyName>
     <RootNamespace>TiaPortalDiff</RootNamespace>
+    <ApplicationIcon>TiaPortalDiff.ico</ApplicationIcon>
+    <Product>TIA Portal Diff</Product>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The window (TiaPortalDiffGui.exe) is its own project in Gui\. -->
+    <Compile Remove="Gui\**" />
+    <EmbeddedResource Remove="Gui\**" />
+    <None Remove="Gui\**" />
+
+    <!-- Build the window together with this program; it is not referenced, only built. -->
+    <ProjectReference Include="Gui\TiaPortalDiffGui.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- File dialogs for choosing the projects. -->

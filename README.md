@@ -25,7 +25,9 @@ own, with a window for exporting a single project.
 dotnet build -c Release
 ```
 
-Output: `bin\Release\net48\TiaPortalDiff.exe`. `Siemens.Engineering.dll` is referenced from
+This builds two programs into `bin\Release\net48\`: `TiaPortalDiffGui.exe` (the window) and
+`TiaPortalDiff.exe` (the command-line tool, which the window uses). Keep them in the same
+folder. `Siemens.Engineering.dll` is referenced from
 the TIA Portal install folder and loaded from there at run time; it is not included in this
 repository. If TIA Portal is not installed in `C:\Program Files\Siemens\Automation\Portal V18`,
 change the `HintPath` in `TiaPortalDiff.csproj` and `ApiDir` in `Program.cs`.
@@ -33,7 +35,22 @@ change the `HintPath` in `TiaPortalDiff.csproj` and `ApiDir` in `Program.cs`.
 The first time a new program connects to TIA Portal through Openness, TIA Portal may ask
 you to allow access.
 
-## Usage
+## Using the window
+
+Start `TiaPortalDiffGui.exe` (pin it to the taskbar or make a desktop shortcut):
+
+1. Choose project A (usually the older version) and project B with **Browse…**. Projects are
+   `.ap18` files or `.zap18` archives. You can also drop both files on the window or on the
+   program icon; the older file becomes A. **Swap A ↔ B** swaps them.
+2. Choose where to save reports. Each compare gets its own subfolder
+   `<A>_vs_<B>_<date-time>`. The folders are remembered.
+3. Click **Compare**. Starting TIA Portal in the background takes a minute or two, and a
+   compare of two projects takes about five. The window shows what it is doing, the elapsed
+   time and a log.
+4. When it's done, the window shows the number of differences and the report opens in the
+   browser. **Open report** and **Open report folder** open them again.
+
+## Command line
 
 ```
 TiaPortalDiff.exe                                     choose two projects in file dialogs and compare them
@@ -88,6 +105,9 @@ Know-how protected blocks are listed but not exported or compared.
 - `Compare.cs`: reads `index.csv`, normalizer, line diff, HTML and text report
 - `Export\`: the exporter (all Siemens Openness calls), copied unchanged from TiaPortalExport;
   see `Export\README.md`
+- `Gui\`: the window (`TiaPortalDiffGui.exe`), which runs `TiaPortalDiff.exe compare` without
+  a console and shows its output. It doesn't use the Siemens API itself.
+- `TiaPortalDiff.ico`: the program icon
 
 Tested with TIA Portal V18 and an S7-1500 project.
 
