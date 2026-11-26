@@ -1,5 +1,5 @@
 // Comparison part of TiaPortalDiff. Uses only .NET, no Siemens assemblies: it reads
-// two export folders written by TiaPortalDiff, compares them and writes
+// two export folders written by TiaPortalExport, compares them and writes
 // report.html (for people) and changes.diff (a plain-text unified diff).
 
 using System;
@@ -31,6 +31,7 @@ namespace TiaPortalDiff
         public string SourceFile = ""; // relative to the export folder
     }
 
+    // Reads index.csv as written by TiaPortalExport.
     static class ExportIndex
     {
         public const string FileName = "index.csv";
@@ -38,28 +39,15 @@ namespace TiaPortalDiff
         static readonly string[] Columns =
             { "Category", "PLC", "Folder", "Name", "Type", "Number", "Language", "Status", "XmlFile", "SourceFile" };
 
-        public static void Write(string exportDir, IEnumerable<ExportEntry> entries)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine(string.Join(",", Columns));
-            foreach (ExportEntry e in entries)
-            {
-                string[] fields = { e.Category, e.Plc, e.Folder, e.Name, e.Type, e.Number,
-                                    e.Language, e.Status, e.XmlFile, e.SourceFile };
-                sb.AppendLine(string.Join(",", fields.Select(Quote)));
-            }
-            File.WriteAllText(Path.Combine(exportDir, FileName), sb.ToString(), new UTF8Encoding(true));
-        }
-
         public static List<ExportEntry> Read(string exportDir)
         {
             string path = Path.Combine(exportDir, FileName);
             if (!File.Exists(path))
-                throw new FileNotFoundException("No " + FileName + " in " + exportDir + ". Is it a folder written by TiaPortalDiff?");
+                throw new FileNotFoundException("No " + FileName + " in " + exportDir + ". Is it a folder written by TiaPortalExport?");
 
             List<List<string>> rows = ParseCsv(File.ReadAllText(path));
             if (rows.Count == 0 || rows[0].Count < Columns.Length || rows[0][0] != "Category")
-                throw new InvalidDataException(path + " was written by an older exporter. Export the project again with TiaPortalDiff.");
+                throw new InvalidDataException(path + " was written by an older exporter. Export the project again with TiaPortalExport.");
 
             var result = new List<ExportEntry>();
             for (int i = 1; i < rows.Count; i++)
@@ -73,11 +61,6 @@ namespace TiaPortalDiff
                 });
             }
             return result;
-        }
-
-        static string Quote(string s)
-        {
-            return "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";
         }
 
         static List<List<string>> ParseCsv(string text)
@@ -116,16 +99,6 @@ namespace TiaPortalDiff
         public static string ShowFolder(string folder)
         {
             return folder.Length == 0 ? "(top level)" : folder;
-        }
-
-        public static string SubFolder(string parent, string name)
-        {
-            return parent.Length == 0 ? name : parent + "/" + name;
-        }
-
-        public static void TryDeleteDirectory(string dir)
-        {
-            try { Directory.Delete(dir, true); } catch { /* leave it in TEMP */ }
         }
     }
 
