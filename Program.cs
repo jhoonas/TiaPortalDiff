@@ -1,14 +1,16 @@
-// TiaPortalDiff: compare two TIA Portal V18 projects.
+// TiaPortalDiff: export and compare two TIA Portal V18 projects with TIA Portal Openness.
 //
 //   TiaPortalDiff.exe                                     choose two projects in dialogs and compare them
 //   TiaPortalDiff.exe compare <project A> <project B> [report folder root]
+//   TiaPortalDiff.exe export  <project> <output folder>
 //   TiaPortalDiff.exe diff    <export folder A> <export folder B> <report folder>
 //
-// A project is an .ap18 file or a .zap18 archive. "compare" runs TiaPortalExport.exe
-// (https://github.com/jhoonas/TiaPortalExport) to export both projects into
-// <root>\<A>_vs_<B>_<time>\A and \B, then compares the exports and writes report.html
-// (for people) and changes.diff (a plain-text unified diff). "diff" compares two
-// existing export folders and doesn't need TIA Portal.
+// A project is an .ap18 file or a .zap18 archive. "compare" exports both projects in one
+// TIA Portal session into <root>\<A>_vs_<B>_<time>\A and \B, then compares the exports and
+// writes report.html (for people) and changes.diff (a plain-text unified diff). "diff"
+// compares two existing export folders and doesn't need TIA Portal.
+//
+// The exporter is in Export\, a copy of TiaPortalExport (https://github.com/jhoonas/TiaPortalExport).
 
 using System;
 using System.Collections.Generic;
@@ -16,15 +18,14 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
+using System.Reflection;
 
 namespace TiaPortalDiff
 {
     static class Program
     {
-        // The exporter, looked for next to TiaPortalDiff.exe and then on the PATH.
-        const string ExporterExe = "TiaPortalExport.exe";
-        const string ExporterUrl = "https://github.com/jhoonas/TiaPortalExport";
+        // Folder that holds Siemens.Engineering.dll for V18.
+        const string ApiDir = @"C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V18";
 
         // Where "compare" writes its reports unless you give another folder: Documents\TiaPortalDiff.
         static readonly string DefaultReportRoot =
@@ -38,6 +39,13 @@ namespace TiaPortalDiff
         [STAThread]
         static int Main(string[] args)
         {
+            // Load Siemens assemblies from the TIA install folder, not from bin.
+            AppDomain.CurrentDomain.AssemblyResolve += (sender, e) =>
+            {
+                string path = Path.Combine(ApiDir, new AssemblyName(e.Name).Name + ".dll");
+                return File.Exists(path) ? Assembly.LoadFrom(path) : null;
+            };
+
             if (args.Length == 0)
                 return Interactive();
 
@@ -46,6 +54,8 @@ namespace TiaPortalDiff
                 string mode = args[0].ToLowerInvariant();
                 if (mode == "compare" && (args.Length == 3 || args.Length == 4))
                     return CompareProjects(args[1], args[2], args.Length == 4 ? args[3] : DefaultReportRoot);
+                if (mode == "export" && args.Length == 3)
+                    return ExportProject(args[1], args[2]);
                 if (mode == "diff" && args.Length == 4)
                     return DiffExports(args[1], args[2], args[3]);
 
@@ -64,8 +74,9 @@ namespace TiaPortalDiff
             Console.WriteLine("Usage:");
             Console.WriteLine("  TiaPortalDiff.exe                                     choose two projects and compare them");
             Console.WriteLine("  TiaPortalDiff.exe compare <project A> <project B> [report folder root]");
+            Console.WriteLine("  TiaPortalDiff.exe export  <project> <output folder>");
             Console.WriteLine("  TiaPortalDiff.exe diff    <export folder A> <export folder B> <report folder>");
-            Console.WriteLine("A project is an .ap18 file or a .zap18 archive. \"compare\" needs " + ExporterExe + ".");
+            Console.WriteLine("A project is an .ap18 file or a .zap18 archive.");
         }
 
         // Started without arguments, for example by double-clicking the exe.
@@ -114,7 +125,6 @@ namespace TiaPortalDiff
             projectB = Path.GetFullPath(projectB);
             CheckProject(projectA);
             CheckProject(projectB);
-            string exporter = FindExporter();
 
             string name = Util.Safe(Path.GetFileNameWithoutExtension(projectA) + "_vs_" +
                                     Path.GetFileNameWithoutExtension(projectB) + "_" +
@@ -127,21 +137,31 @@ namespace TiaPortalDiff
             Console.WriteLine("A: " + projectA);
             Console.WriteLine("B: " + projectB);
 
-            // Both projects in one exporter run, so TIA Portal starts only once.
-            int exit = Run(exporter, projectA, dirA, projectB, dirB);
-            if (exit == 3)
-            {
-                Console.WriteLine("Some objects failed to export. They are listed as not compared.");
-            }
-            else if (exit != 0)
-            {
-                Console.WriteLine(ExporterExe + " stopped with exit code " + exit + ", so there is nothing to compare.");
-                return 2;
-            }
+            // Both projects in one TIA Portal session.
+            int failures = TiaPortalExport.Exporter.ExportProjects(new[] { projectA, projectB }, new[] { dirA, dirB });
+            if (failures > 0)
+                Console.WriteLine(failures + " object(s) failed to export. They are listed as not compared.");
 
             string report = WriteReport(projectA, projectB, dirA, dirB, reportDir);
             OpenInBrowser(report);
             return 0;
+        }
+
+        static int ExportProject(string project, string outDir)
+        {
+            project = Path.GetFullPath(project);
+            CheckProject(project);
+            outDir = Path.GetFullPath(outDir);
+            if (Directory.Exists(outDir) && Directory.EnumerateFileSystemEntries(outDir).Any())
+            {
+                Console.WriteLine("The output folder must be empty or not exist yet: " + outDir);
+                return 1;
+            }
+            int failures = TiaPortalExport.Exporter.ExportProjects(new[] { project }, new[] { outDir });
+            Console.WriteLine(failures == 0
+                ? "Done, no failures."
+                : "Done, with " + failures + " failure(s). See the FAIL lines above.");
+            return failures == 0 ? 0 : 3;
         }
 
         static int DiffExports(string dirA, string dirB, string reportDir)
@@ -175,53 +195,6 @@ namespace TiaPortalDiff
             string ext = Path.GetExtension(path).ToLowerInvariant();
             if (ext != ".ap18" && ext != ".zap18")
                 throw new ArgumentException("Expected an .ap18 project or a .zap18 archive: " + path);
-        }
-
-        static string FindExporter()
-        {
-            string local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ExporterExe);
-            if (File.Exists(local)) return local;
-            foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
-            {
-                try
-                {
-                    string path = Path.Combine(dir.Trim().Trim('"'), ExporterExe);
-                    if (dir.Trim().Length > 0 && File.Exists(path)) return path;
-                }
-                catch (ArgumentException) { /* invalid PATH entry */ }
-            }
-            throw new FileNotFoundException(ExporterExe + " was not found next to TiaPortalDiff.exe or on the PATH. " +
-                                            "Get it from " + ExporterUrl + ".");
-        }
-
-        // Runs a program in this console window and waits for it.
-        static int Run(string exe, params string[] args)
-        {
-            var info = new ProcessStartInfo(exe, string.Join(" ", args.Select(QuoteArgument)))
-            {
-                UseShellExecute = false
-            };
-            using (Process process = Process.Start(info))
-            {
-                process.WaitForExit();
-                return process.ExitCode;
-            }
-        }
-
-        // Quotes one command-line argument the way the C runtime parses it back.
-        static string QuoteArgument(string arg)
-        {
-            var sb = new StringBuilder("\"");
-            int backslashes = 0;
-            foreach (char c in arg)
-            {
-                if (c == '\\') { backslashes++; continue; }
-                sb.Append('\\', c == '"' ? backslashes * 2 + 1 : backslashes);
-                sb.Append(c);
-                backslashes = 0;
-            }
-            sb.Append('\\', backslashes * 2);
-            return sb.Append('"').ToString();
         }
 
         static void OpenInBrowser(string path)

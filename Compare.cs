@@ -1,6 +1,6 @@
-// Comparison part of TiaPortalDiff. Uses only .NET, no Siemens assemblies: it reads
-// two export folders written by TiaPortalExport, compares them and writes
-// report.html (for people) and changes.diff (a plain-text unified diff).
+// Comparison part of TiaPortalDiff. Uses only .NET, no Siemens assemblies: it reads two
+// export folders (written by the exporter in the Export folder or by TiaPortalExport),
+// compares them and writes report.html (for people) and changes.diff (a plain-text unified diff).
 
 using System;
 using System.Collections.Generic;
@@ -31,7 +31,7 @@ namespace TiaPortalDiff
         public string SourceFile = ""; // relative to the export folder
     }
 
-    // Reads index.csv as written by TiaPortalExport.
+    // Reads index.csv as written by the exporter (Export folder, or TiaPortalExport).
     static class ExportIndex
     {
         public const string FileName = "index.csv";
@@ -43,11 +43,11 @@ namespace TiaPortalDiff
         {
             string path = Path.Combine(exportDir, FileName);
             if (!File.Exists(path))
-                throw new FileNotFoundException("No " + FileName + " in " + exportDir + ". Is it a folder written by TiaPortalExport?");
+                throw new FileNotFoundException("No " + FileName + " in " + exportDir + ". Is it a folder exported by TiaPortalDiff or TiaPortalExport?");
 
             List<List<string>> rows = ParseCsv(File.ReadAllText(path));
             if (rows.Count == 0 || rows[0].Count < Columns.Length || rows[0][0] != "Category")
-                throw new InvalidDataException(path + " was written by an older exporter. Export the project again with TiaPortalExport.");
+                throw new InvalidDataException(path + " was written by an older exporter. Export the project again.");
 
             var result = new List<ExportEntry>();
             for (int i = 1; i < rows.Count; i++)
