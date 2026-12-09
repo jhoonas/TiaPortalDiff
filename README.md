@@ -1,6 +1,6 @@
 # TiaPortalDiff
 
-Compares two Siemens TIA Portal V18 projects and shows what changed: program blocks,
+Compares two Siemens TIA Portal V18 or V20 projects and shows what changed: program blocks,
 PLC data types, tag tables and the hardware configuration. It writes a report for people
 (`report.html`) and a plain-text unified diff (`changes.diff`) that is easy to review or
 process further.
@@ -15,7 +15,7 @@ own, with a window for exporting a single project.
 
 ## Requirements
 
-- Windows, TIA Portal V18 with Openness installed
+- Windows, TIA Portal V18 and/or V20 with Openness installed (for building: V18's API, see below)
 - The user is a member of the local group "Siemens TIA Openness"
 - .NET SDK (the tool targets .NET Framework 4.8, x64, as Openness V18 requires)
 
@@ -30,7 +30,12 @@ This builds two programs into `bin\Release\net48\`: `TiaPortalDiffGui.exe` (the 
 folder. `Siemens.Engineering.dll` is referenced from
 the TIA Portal install folder and loaded from there at run time; it is not included in this
 repository. If TIA Portal is not installed in `C:\Program Files\Siemens\Automation\Portal V18`,
-change the `HintPath` in `TiaPortalDiff.csproj` and `ApiDir` in `Program.cs`.
+change the `HintPath` in `TiaPortalDiff.csproj`.
+
+The program is built against the V18 API. TIA Portal V20 also installs the V18 API, so the
+same program compares V20 projects: it takes the TIA Portal version from the file extension
+and loads that version's copy of the V18 API (from the registry key
+`HKLM\SOFTWARE\Siemens\Automation\Openness\<version>\PublicAPI\18.0.0.0`).
 
 The first time a new program connects to TIA Portal through Openness, TIA Portal may ask
 you to allow access.
@@ -40,7 +45,7 @@ you to allow access.
 Start `TiaPortalDiffGui.exe` (pin it to the taskbar or make a desktop shortcut):
 
 1. Choose project A (usually the older version) and project B with **Browse…**. Projects are
-   `.ap18` files or `.zap18` archives. You can also drop both files on the window or on the
+   `.ap18`/`.ap20` files or `.zap18`/`.zap20` archives. You can also drop both files on the window or on the
    program icon; the older file becomes A. **Swap A ↔ B** swaps them.
 2. Choose where to save reports. Each compare gets its own subfolder
    `<A>_vs_<B>_<date-time>`. The folders are remembered.
@@ -59,10 +64,13 @@ TiaPortalDiff.exe export  <project> <output folder>
 TiaPortalDiff.exe diff    <export folder A> <export folder B> <report folder>
 ```
 
-A project is an `.ap18` file or a `.zap18` archive. Archives are retrieved into
-`%TEMP%\TiaPortalExport` and removed afterwards. `compare` exports both projects in one TIA
-Portal session into `<report folder root>\<A>_vs_<B>_<time>\A` and `\B`, then writes
-`report.html` and `changes.diff` there and opens the report. A project must not be open in
+A project is an `.ap18`/`.ap20` file or a `.zap18`/`.zap20` archive (TIA Portal V18 or V20).
+Archives are retrieved into `%TEMP%\TiaPortalExport` and removed afterwards. `compare` exports
+both projects in one TIA Portal session into `<report folder root>\<A>_vs_<B>_<time>\A` and
+`\B`, then writes `report.html` and `changes.diff` there and opens the report. A V18 and a V20
+project (for example the last V18 version and the upgraded one) are exported one after the
+other, each in a TIA Portal session of its own: TIA Portal starts twice and may ask twice
+whether the program may connect. A project must not be open in
 the TIA Portal user interface at the same time. Starting TIA Portal without a user interface
 takes a minute or two.
 
@@ -92,6 +100,9 @@ Know-how protected blocks are listed but not exported or compared.
   reported as moved. A renamed object shows up as removed and added.
 - Data that changes on every export is ignored: document info, internal IDs, compile and
   modification dates, and in the AML file date/times, file names and GUIDs.
+- So is what differs between a V18 and a V20 export of the same block: the TIA Portal version,
+  the version numbers of the XML namespaces, the order of the languages in comments, and the
+  default "show parameter in call" setting, which V20 doesn't export.
 - SCL, STL, global DBs and PLC data types are compared as source text.
 - LAD/FBD blocks are compared network by network, and changes are labelled by network:
   - SCL networks are shown as their source text, as in TIA Portal.
@@ -122,7 +133,7 @@ Know-how protected blocks are listed but not exported or compared.
   a console and shows its output. It doesn't use the Siemens API itself.
 - `TiaPortalDiff.ico`: the program icon
 
-Tested with TIA Portal V18 and an S7-1500 project.
+Tested with TIA Portal V18 and an S7-1500 project; V18 against V20 exports of the same project with `diff`.
 
 ## License and disclaimer
 

@@ -387,6 +387,46 @@ namespace TiaPortalDiff
                 e.Remove();
             foreach (XAttribute a in doc.Descendants().Attributes().Where(a => a.Name.LocalName == "ID").ToList())
                 a.Remove();
+
+            // What differs between a TIA Portal V18 and a V20 export of the same object: the
+            // version line, the version numbers in the namespaces (FlgNet v4 and v5, ...), the
+            // order of the languages in comments, and "show parameter in call" (the default),
+            // which V20 leaves out.
+            if (doc.Root != null)
+                foreach (XElement e in doc.Root.Elements().Where(e => e.Name.LocalName == "Engineering").ToList())
+                    e.Remove();
+            foreach (XElement e in doc.Descendants().ToList())
+            {
+                string ns = UnversionedNamespace(e.Name.NamespaceName);
+                if (ns != null) e.Name = XNamespace.Get(ns) + e.Name.LocalName;
+                foreach (XAttribute a in e.Attributes().Where(a => a.IsNamespaceDeclaration).ToList())
+                {
+                    string declared = UnversionedNamespace(a.Value);
+                    if (declared != null) a.Value = declared;
+                }
+            }
+            foreach (XElement e in doc.Descendants().Where(e =>
+                         e.Name.LocalName == "StringAttribute" && (string)e.Attribute("Name") == "S7_HiddenAssignment" &&
+                         e.Value.Trim() == "Show" && e.Parent != null && e.Parent.Name.LocalName == "AttributeList").ToList())
+                e.Remove();
+            foreach (XElement comment in doc.Descendants().Where(e => e.Name.LocalName == "Comment").ToList())
+            {
+                List<XElement> texts = comment.Elements().ToList();
+                if (texts.Count > 1 && texts.All(t => t.Name.LocalName == "MultiLanguageText") &&
+                    comment.Nodes().All(n => n is XElement))
+                    comment.ReplaceNodes(texts.OrderBy(t => (string)t.Attribute("Lang") ?? "", StringComparer.Ordinal).ToList());
+            }
+        }
+
+        // An Openness namespace without its version ("/v4"), so that exports of different TIA
+        // Portal versions compare equal; null for other namespaces.
+        static readonly Regex VersionedNamespace = new Regex(
+            @"^(http://www\.siemens\.com/automation/Openness/.+)/v[0-9]+$", RegexOptions.Compiled);
+
+        static string UnversionedNamespace(string ns)
+        {
+            Match m = VersionedNamespace.Match(ns);
+            return m.Success ? m.Groups[1].Value : null;
         }
 
         static string NetworkTitle(XElement unit)

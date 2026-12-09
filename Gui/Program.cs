@@ -39,7 +39,7 @@ namespace TiaPortalDiff.Gui
             string ext;
             try { ext = Path.GetExtension(path.Trim().Trim('"')).ToLowerInvariant(); }
             catch (ArgumentException) { return false; }
-            return ext == ".ap18" || ext == ".zap18";
+            return ext == ".ap18" || ext == ".zap18" || ext == ".ap20" || ext == ".zap20";
         }
 
         // Two projects dropped together come in no particular order: the older file is A.

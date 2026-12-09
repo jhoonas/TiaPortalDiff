@@ -177,7 +177,7 @@ namespace TiaPortalDiff.Gui
             clock.Tick += (s, e) => ShowStatus();
             AcceptButton = compareButton;
             Log("Choose project A (usually the older version) and project B, then click Compare.");
-            Log("Projects are .ap18 files or .zap18 archives. You can also drop them on this window or on the program icon.");
+            Log("Projects are .ap18/.ap20 files or .zap18/.zap20 archives (TIA Portal V18 or V20). You can also drop them on this window or on the program icon.");
             UpdateTarget();
             ResumeLayout(true);
         }
@@ -212,7 +212,7 @@ namespace TiaPortalDiff.Gui
             using (var dialog = new OpenFileDialog())
             {
                 dialog.Title = title;
-                dialog.Filter = "TIA Portal V18 project or archive (*.ap18;*.zap18)|*.ap18;*.zap18";
+                dialog.Filter = "TIA Portal V18 or V20 project or archive (*.ap18;*.zap18;*.ap20;*.zap20)|*.ap18;*.zap18;*.ap20;*.zap20";
                 string current = File.Exists(box.Text) ? box.Text
                                : File.Exists(projectABox.Text) ? projectABox.Text
                                : File.Exists(projectBBox.Text) ? projectBBox.Text : null;
@@ -299,7 +299,7 @@ namespace TiaPortalDiff.Gui
             string a = CleanPath(projectABox), b = CleanPath(projectBBox), folder = CleanPath(folderBox);
             if (!IsExistingProject(a) || !IsExistingProject(b))
             {
-                Warn("Choose two TIA Portal projects (.ap18) or project archives (.zap18) first.");
+                Warn("Choose two TIA Portal projects (.ap18, .ap20) or project archives (.zap18, .zap20) first.");
                 return;
             }
             string root;

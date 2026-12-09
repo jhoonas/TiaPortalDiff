@@ -65,13 +65,16 @@ namespace TiaPortalExport
     // Everything that uses the Siemens API is in this class.
     static class Exporter
     {
+        // Version of the TIA Portal whose API was loaded ("V18", "V20"), for messages.
+        public static string TiaVersion = "V18";
+
         // Exports each project into its folder with one TIA Portal instance.
         // Returns the number of objects that failed to export.
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static int ExportProjects(string[] projects, string[] outDirs)
         {
             int failures = 0;
-            Console.WriteLine("Starting TIA Portal V18 without user interface (this can take a minute)...");
+            Console.WriteLine("Starting TIA Portal " + TiaVersion + " without user interface (this can take a minute)...");
             using (TiaPortal tia = new TiaPortal(TiaPortalMode.WithoutUserInterface))
             {
                 for (int i = 0; i < projects.Length; i++)
@@ -89,7 +92,7 @@ namespace TiaPortalExport
             Project project = null;
             try
             {
-                if (Path.GetExtension(projectPath).Equals(".zap18", StringComparison.OrdinalIgnoreCase))
+                if (Path.GetExtension(projectPath).StartsWith(".zap", StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine("Retrieving archive " + projectPath + " ...");
                     retrieveDir = NewRetrieveDir();
